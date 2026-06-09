@@ -1,0 +1,1761 @@
+<!DOCTYPE html>
+<html class="dark" lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+  <title>Roadside Mechanic Finder</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
+  
+  <!-- Material Symbols -->
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+  
+  <!-- Leaflet CSS & JS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  
+  <!-- Socket.io -->
+  <script src="/socket.io/socket.io.js"></script>
+
+  <script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            "primary": "#13c8ec",
+            "background-light": "#f6f8f8",
+            "background-dark": "#101f22",
+            "success": "#22c55e",
+            "accent": "#ef4565",
+            "warning": "#ff8906",
+          },
+          fontFamily: {
+            "display": ["Inter", "sans-serif"]
+          },
+          borderRadius: {
+            "DEFAULT": "0.5rem",
+            "lg": "1rem",
+            "xl": "1.5rem",
+            "full": "9999px"
+          },
+        },
+      },
+    }
+  </script>
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #0b1517;
+      margin: 0;
+      padding: 0;
+      color: #fff;
+    }
+    
+    /* Custom Map Overrides for Leaflet Dark Mode compatibility */
+    .leaflet-container {
+      background: #0b1517 !important;
+      font-family: 'Inter', sans-serif;
+    }
+    
+    /* Scrollbar utilities */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Pulse animations */
+    @keyframes pulse-glow {
+      0%, 100% { opacity: 0.2; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(1.1); }
+    }
+    .pulse-bg {
+      animation: pulse-glow 8s infinite ease-in-out;
+    }
+
+    /* Screen Transitions */
+    .phone-screen {
+      display: none;
+    }
+    .phone-screen.active {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      width: 100%;
+      overflow-y: auto;
+    }
+
+    /* Desktop View Layouts */
+    @media (min-width: 1024px) {
+      .desktop-dashboard {
+        display: flex;
+        flex-direction: column;
+        height: 100vh;
+        width: 100vw;
+        overflow: hidden;
+      }
+      .phone-frame {
+        width: 410px;
+        height: 820px;
+        border: 12px solid #222;
+        border-radius: 40px;
+        box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);
+        background: #101f22;
+        position: relative;
+        overflow: hidden;
+      }
+      .phone-frame::after {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 140px;
+        height: 25px;
+        background: #222;
+        border-bottom-left-radius: 18px;
+        border-bottom-right-radius: 18px;
+        z-index: 999;
+        pointer-events: none;
+      }
+      .mobile-only {
+        display: none !important;
+      }
+    }
+
+    @media (max-width: 1023px) {
+      .desktop-dashboard {
+        display: none !important;
+      }
+      .phone-frame {
+        width: 100vw;
+        height: 100vh;
+        height: 100dvh;
+        border: none;
+        border-radius: 0;
+        box-shadow: none;
+        background: #101f22;
+        position: relative;
+        overflow: hidden;
+      }
+      .desktop-only {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="font-display text-slate-100 antialiased overflow-hidden">
+
+  <!-- ================= DESKTOP SIMULATOR VIEW ================= -->
+  <div class="desktop-dashboard bg-[#0b1517] relative">
+    <!-- Glowing background blobs -->
+    <div class="absolute top-[10%] left-[15%] w-[400px] h-[400px] bg-primary/10 blur-[120px] rounded-full pointer-events-none pulse-bg"></div>
+    <div class="absolute bottom-[10%] right-[15%] w-[500px] h-[500px] bg-warning/5 blur-[150px] rounded-full pointer-events-none pulse-bg" style="animation-delay: -3s;"></div>
+
+    <!-- Desktop Header -->
+    <header class="w-full bg-background-dark/80 backdrop-blur-md border-b border-white/5 py-4 px-8 flex justify-between items-center z-50">
+      <div class="flex items-center gap-3">
+        <div class="bg-primary/20 p-2 rounded-lg text-primary">
+          <span class="material-symbols-outlined text-2xl font-bold">build_circle</span>
+        </div>
+        <div>
+          <h1 class="text-xl font-bold tracking-tight bg-gradient-to-r from-primary to-warning -webkit-background-clip: text bg-clip-text text-transparent">
+            Roadside Mechanic Finder
+          </h1>
+          <p class="text-xs text-slate-400">Multi-Agent Real-time Simulation Console</p>
+        </div>
+      </div>
+      <div class="flex gap-3">
+        <span class="inline-flex items-center gap-1.5 px-3 py-1 bg-green-500/10 text-green-400 rounded-full text-xs font-semibold border border-green-500/20">
+          <span class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span>
+          WebSockets Connected
+        </span>
+        <span class="inline-flex items-center gap-1.5 px-3 py-1 bg-primary/10 text-primary rounded-full text-xs font-semibold border border-primary/20">
+          PostGIS Sandbox
+        </span>
+      </div>
+    </header>
+
+    <!-- Side-by-side Devices Container -->
+    <main class="flex-1 flex justify-center items-center gap-12 p-6 overflow-hidden">
+      <!-- Traveler Phone Frame (Desktop Simulator) -->
+      <div class="flex flex-col gap-2 items-center">
+        <div class="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-accent"></span> Stranded Traveler Simulator
+        </div>
+        <div class="phone-frame" id="sim-traveler-frame">
+          <!-- Traveler App Content goes here dynamically -->
+        </div>
+      </div>
+
+      <!-- Mechanic Phone Frame (Desktop Simulator) -->
+      <div class="flex flex-col gap-2 items-center">
+        <div class="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-success"></span> Mechanic Responder Simulator
+        </div>
+        <div class="phone-frame" id="sim-mechanic-frame">
+          <!-- Mechanic App Content goes here dynamically -->
+        </div>
+      </div>
+    </main>
+
+    <!-- Bottom Terminal Event Log -->
+    <footer class="h-44 bg-[#080f11] border-t border-white/5 p-4 flex flex-col font-mono text-xs text-green-400 z-50">
+      <div class="flex justify-between items-center border-b border-white/5 pb-2 mb-2">
+        <span class="font-bold text-slate-400 flex items-center gap-2">
+          <span class="material-symbols-outlined text-sm text-primary">terminal</span>
+          Real-Time Pipeline Events Console
+        </span>
+        <button id="btn-clear-terminal" class="text-accent hover:underline text-[11px] font-bold">[Clear Logs]</button>
+      </div>
+      <div id="terminal-logs" class="flex-1 overflow-y-auto space-y-1 pr-2 no-scrollbar">
+        <div class="text-slate-500"><span class="text-slate-600">[00:00:00]</span> [System] System initializing... Sockets configured. Double click maps or drag markers to simulate locations.</div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ================= MOBILE WRAPPER VIEW ================= -->
+  <div class="mobile-only w-screen h-[100dvh] flex justify-center items-center bg-[#0b1517]" id="mobile-viewport">
+    <div class="phone-frame w-full h-full" id="mobile-phone-frame">
+      <!-- On mobile, either Traveler or Mechanic content is rendered here -->
+    </div>
+  </div>
+
+
+  <!-- ================= HTML APP TEMPLATES ================= -->
+
+  <!-- 1. TRAVELER APP DOM STRUCTURE -->
+  <template id="traveler-app-template">
+    <div class="flex flex-col h-full w-full bg-background-dark text-white select-none">
+      <!-- iOS Mock Status Bar -->
+      <div class="h-11 shrink-0 w-full flex justify-between items-center px-6 pt-3 z-50 bg-transparent text-slate-200">
+        <span class="font-semibold text-xs tracking-tight">9:41</span>
+        <div class="flex items-center gap-1.5 text-xs">
+          <span class="material-symbols-outlined text-sm">signal_cellular_4_bar</span>
+          <span class="material-symbols-outlined text-sm">wifi</span>
+          <span class="material-symbols-outlined text-sm">battery_full</span>
+        </div>
+      </div>
+
+      <!-- Content View Area -->
+      <div class="flex-1 relative overflow-hidden" id="traveler-screens-container">
+        
+        <!-- Splash Screen -->
+        <div id="t-screen-splash" class="phone-screen active bg-[#101f22] items-center justify-center p-6 text-center">
+          <div class="bg-primary/10 p-6 rounded-3xl mb-6 animate-pulse">
+            <span class="material-symbols-outlined text-primary text-6xl" style="font-variation-settings: 'FILL' 1;">build_circle</span>
+          </div>
+          <h1 class="text-2xl font-extrabold tracking-tight mb-2">Roadside Mechanic Finder</h1>
+          <p class="text-slate-400 text-sm max-w-[250px] mx-auto">Connecting you to nearby, active mechanics in real-time.</p>
+          <div class="mt-8 flex justify-center">
+            <div class="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
+          </div>
+        </div>
+
+        <!-- Login Screen -->
+        <div id="t-screen-login" class="phone-screen items-stretch p-6">
+          <div class="flex-1 flex flex-col justify-between pt-6">
+            <div>
+              <div class="flex items-center gap-2 mb-4">
+                <span class="material-symbols-outlined text-primary text-3xl font-bold">build_circle</span>
+                <span class="text-sm font-bold tracking-wide uppercase text-slate-400">Roadside Assist</span>
+              </div>
+              <h1 class="text-3xl font-extrabold leading-tight tracking-tight text-white mb-3">Quick Help is On the Way</h1>
+              <p class="text-slate-400 text-sm mb-8">Enter your details to find a nearby mechanic and get back on the road.</p>
+              
+              <!-- Form Box -->
+              <div class="bg-slate-900/60 border border-white/5 rounded-2xl p-5 shadow-xl flex flex-col gap-4">
+                <div class="flex flex-col gap-1.5">
+                  <label class="text-xs font-semibold text-slate-300">Your Full Name</label>
+                  <input id="t-login-name" class="w-full rounded-xl border-slate-700 bg-slate-800/80 h-12 px-4 text-sm focus:ring-primary focus:border-primary text-white" placeholder="John Doe" type="text" value="John Traveler"/>
+                </div>
+                <div class="flex flex-col gap-1.5">
+                  <label class="text-xs font-semibold text-slate-300">Mobile Number</label>
+                  <div class="flex gap-2">
+                    <select class="rounded-xl border-slate-700 bg-slate-800/80 h-12 pl-2 pr-6 text-xs focus:ring-primary focus:border-primary text-white">
+                      <option>+1 US</option>
+                      <option>+44 UK</option>
+                      <option>+91 IN</option>
+                    </select>
+                    <input id="t-login-phone" class="flex-1 rounded-xl border-slate-700 bg-slate-800/80 h-12 px-4 text-sm focus:ring-primary focus:border-primary text-white" placeholder="(555) 010-01" type="tel" value="55501001"/>
+                  </div>
+                </div>
+                <button id="t-btn-send-otp" class="w-full h-12 bg-primary hover:bg-primary/90 text-background-dark font-bold text-sm rounded-xl shadow-lg shadow-primary/10 active:scale-[0.98] transition-all flex items-center justify-center gap-1.5">
+                  Send OTP
+                  <span class="material-symbols-outlined text-lg">send</span>
+                </button>
+              </div>
+            </div>
+            
+            <div class="pb-6">
+              <!-- Demo bypass -->
+              <button id="t-btn-demo-login" class="w-full h-12 bg-white/5 border border-white/10 hover:bg-white/10 text-white font-medium text-xs rounded-xl active:scale-[0.98] transition-all flex items-center justify-center gap-2">
+                <span class="material-symbols-outlined text-sm">bolt</span>
+                Quick Demo Login (Bypass Auth)
+              </button>
+              <button id="t-btn-switch-to-mechanic" class="lg:hidden w-full text-center text-xs font-semibold text-warning hover:underline mt-4 mb-6">
+                Switch to Responder (Mechanic) Console
+              </button>
+              <p class="text-[10px] text-slate-500 text-center uppercase tracking-wider">
+                By continuing, you agree to our <a class="underline" href="#">Terms</a> & <a class="underline" href="#">Privacy</a>.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- OTP Verification Screen -->
+        <div id="t-screen-otp" class="phone-screen items-stretch p-6">
+          <div class="flex-1 flex flex-col justify-between pt-6">
+            <div>
+              <button id="t-btn-otp-back" class="mb-6 flex size-10 items-center justify-center rounded-full bg-white/5 border border-white/10 text-white">
+                <span class="material-symbols-outlined text-sm">arrow_back_ios_new</span>
+              </button>
+              <h1 class="text-3xl font-extrabold leading-tight tracking-tight text-white mb-2">Enter OTP</h1>
+              <p class="text-slate-400 text-sm mb-8">We sent a 4-digit code to your phone. Enter it below to verify.</p>
+              
+              <!-- OTP Input code box -->
+              <div class="bg-slate-900/60 border border-white/5 rounded-2xl p-6 shadow-xl flex flex-col items-center">
+                <div class="flex justify-between gap-3 max-w-[240px] mb-6">
+                  <input class="t-otp-input w-12 h-12 text-center text-lg font-bold rounded-xl border border-slate-700 bg-slate-800 focus:ring-2 focus:ring-primary focus:border-primary text-white" maxlength="1" type="number" autofocus/>
+                  <input class="t-otp-input w-12 h-12 text-center text-lg font-bold rounded-xl border border-slate-700 bg-slate-800 focus:ring-2 focus:ring-primary focus:border-primary text-white" maxlength="1" type="number"/>
+                  <input class="t-otp-input w-12 h-12 text-center text-lg font-bold rounded-xl border border-slate-700 bg-slate-800 focus:ring-2 focus:ring-primary focus:border-primary text-white" maxlength="1" type="number"/>
+                  <input class="t-otp-input w-12 h-12 text-center text-lg font-bold rounded-xl border border-slate-700 bg-slate-800 focus:ring-2 focus:ring-primary focus:border-primary text-white" maxlength="1" type="number"/>
+                </div>
+                <p class="text-xs text-slate-500">Didn't receive the code? <a href="#" class="text-primary font-bold">Resend in 0:29</a></p>
+              </div>
+            </div>
+            
+            <!-- Trust indicators -->
+            <div class="flex flex-col items-center gap-3 pb-8">
+              <div class="flex -space-x-2">
+                <div class="w-8 h-8 rounded-full border border-slate-800 bg-cover bg-center" style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuDTf0NkQXF0MVOQ0wfgCEBBmbtH_vE4ZLZByvHfAqVOIH-Kadl7GZD5Y0k5RUBjwTQNgARK-2uFKpCo93y3BKEqpkSGaBKx8UN3v6EQLTCzoxviQf-86i0T6GjX2ZWxtQHMyGubOXnxIWq1S3RSy3f8Vio-hu4XDqdRAarpqkpX-ir6DrMCJzw6O95vy0GDPxYXxqsXfEB0LpKQyL8kwwOHQwhRDVY88PtX7bvYStnOHNPq2B409Jrz_H8on6p8dXzKWt2cEZmCbV62');"></div>
+                <div class="w-8 h-8 rounded-full border border-slate-800 bg-cover bg-center" style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuCMl2wex_oj4I6RednBOYGveBtgMSz66IfU482gzkY03RZl5I4xs3sUP3h_J01-0sjubxDjq6F9U_gZRNNbDY4YI9TNLnWxoZQLQPlYPGaraBg4BlV3FvjOAvRHAxPtffxJlZpQ9mdzUU6lHkPbirw7THIIsR1CYKM-4QDBwyhUgxB9erpeHGFbGc_Wx3dGKCe8i2-vY9OXvxAdLq2Ar_K37z4zXYAkqiZIIHQFsDZWOHewNAI7qWxE3WiwexpdI588T41eROdQl89J');"></div>
+                <div class="w-8 h-8 rounded-full border border-slate-800 bg-cover bg-center" style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuAj7a5ivMydMUvdsiLNGHV6nz7NBHMO2THloGxoEKZBD2b-zHxjeasKXcKNFH5N9y5az2MTpMwrSjhDgjDSHc9olVv_hgrNo_LtrAWkPCD6Ylqrk3QKfW7OXeuxcg6WeFVKUOT254qSBx_VynfTalfR_revgfKwNBnc_-CTOBu4KUvi0Rfq73vpAqpvZ7o0zD4qwCPQMIaig46WJreoZtiOqt1SnzIGm-UTPxTt5mAwUNryQW0-bXvRnEc1cWgBCrSfEwO3p8IhTNi6');"></div>
+              </div>
+              <p class="text-[10px] text-slate-500">Join 10,000+ drivers already protected by us</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Traveler Map Screen -->
+        <div id="t-screen-map" class="phone-screen">
+          <!-- Top App header bar overlay -->
+          <div class="absolute top-0 inset-x-0 z-[1000] p-4 flex gap-2 items-center pointer-events-none">
+            <div class="flex-1 flex h-11 items-center gap-2 rounded-full bg-[#101f22]/90 border border-white/10 px-4 shadow-xl pointer-events-auto backdrop-blur-md">
+              <span class="material-symbols-outlined text-primary text-[20px] shrink-0">my_location</span>
+              <span class="text-xs font-semibold truncate text-slate-100 flex-1" id="t-location-text">Court Road, Saharanpur</span>
+            </div>
+            <button id="t-btn-recenter" class="w-11 h-11 rounded-full bg-[#101f22]/90 border border-white/10 flex items-center justify-center text-white shadow-xl pointer-events-auto backdrop-blur-md">
+              <span class="material-symbols-outlined text-[20px]">near_me</span>
+            </button>
+          </div>
+
+          <!-- Leaflet Map viewport -->
+          <div class="flex-1 relative min-h-[320px] z-0">
+            <div id="traveler-leaflet-map" class="w-full h-full"></div>
+            <div class="absolute bottom-3 left-1/2 -translate-x-1/2 bg-black/75 px-3 py-1.5 rounded-full text-[10px] text-slate-400 font-bold border border-white/5 pointer-events-none z-[1000] uppercase tracking-wider whitespace-nowrap shadow-md">
+              Drag marker or double-click to set position
+            </div>
+          </div>
+
+          <!-- Bottom Request Panel -->
+          <div class="bg-background-dark/95 border-t border-white/10 p-5 shrink-0 z-50 flex flex-col gap-4 shadow-2xl relative">
+            <div id="t-error-banner" class="hidden bg-red-500/10 border border-red-500/20 text-red-400 text-xs px-3 py-2 rounded-xl text-center"></div>
+
+            <!-- Vehicle specialty select -->
+            <div class="flex flex-col gap-2" id="t-vehicle-selector-panel">
+              <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Select Vehicle Specialty</span>
+              <div class="grid grid-cols-3 gap-2">
+                <button class="t-vehicle-btn flex flex-col items-center justify-center p-3 rounded-xl border bg-white/5 border-white/5 text-slate-400 transition-all hover:bg-white/10 active:scale-95" data-type="car">
+                  <span class="material-symbols-outlined text-2xl mb-1">directions_car</span>
+                  <span class="text-[10px] font-bold uppercase tracking-wider">Car</span>
+                </button>
+                <button class="t-vehicle-btn flex flex-col items-center justify-center p-3 rounded-xl border bg-white/5 border-white/5 text-slate-400 transition-all hover:bg-white/10 active:scale-95" data-type="bike">
+                  <span class="material-symbols-outlined text-2xl mb-1">motorcycle</span>
+                  <span class="text-[10px] font-bold uppercase tracking-wider">Bike</span>
+                </button>
+                <button class="t-vehicle-btn flex flex-col items-center justify-center p-3 rounded-xl border bg-white/5 border-white/5 text-slate-400 transition-all hover:bg-white/10 active:scale-95" data-type="truck">
+                  <span class="material-symbols-outlined text-2xl mb-1">local_shipping</span>
+                  <span class="text-[10px] font-bold uppercase tracking-wider">Truck</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Main help button -->
+            <button id="t-btn-request" class="w-full h-14 bg-accent hover:opacity-95 text-white font-extrabold text-base rounded-xl shadow-lg shadow-accent/20 active:scale-[0.98] transition-all flex items-center justify-center gap-2">
+              <span class="material-symbols-outlined text-xl animate-pulse">sos</span>
+              🚨 REQUEST ONE-TAP HELP
+            </button>
+
+            <!-- Test option: Set traveler location to nearby shop -->
+            <button id="t-btn-teleport-shop" class="w-full h-10 mt-2 bg-white/5 border border-white/10 hover:bg-white/10 text-slate-300 font-bold text-xs rounded-xl active:scale-[0.98] transition-all flex items-center justify-center gap-1.5">
+              <span class="material-symbols-outlined text-sm text-warning">location_searching</span>
+              Set Map to Nearby Mechanic Shop (Test Match)
+            </button>
+
+            <!-- Details Panel / Matched State Panel -->
+            <div class="bg-white/5 border border-white/5 rounded-2xl p-4 flex flex-col gap-2 text-xs">
+              <div class="flex justify-between items-center">
+                <span class="text-slate-400 font-semibold">My Coordinates:</span>
+                <span class="font-mono font-bold" id="t-coords-text">29.96400, 77.54600</span>
+              </div>
+              <div class="flex justify-between items-center border-t border-white/5 pt-2">
+                <span class="text-slate-400 font-semibold">Status:</span>
+                <span id="t-status-text" class="font-bold text-slate-300">Idle</span>
+              </div>
+
+              <!-- Matched Mechanic Card -->
+              <div id="t-matched-mechanic-card" class="hidden border-t border-white/5 pt-3 mt-1 flex flex-col gap-3">
+                <div class="flex gap-3 items-center">
+                  <div class="w-12 h-12 rounded-xl bg-cover bg-center border border-white/10" style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuD-qGCPCWXRebKRNV3EWuYNt83jjdbn-nsQhzlQHb5vc8PE3CV1WJAAaAzLDM8nPU1OTZgLCT9DnBgCErHpbL8hK11qAljVzjg2mMzxXj1_SutVVvzoFuKi7bi97luJNaPRNh3RWQGgKLBJMX8t5mt1FRBfmLOLuJUiZxVETco8AuKmR620aPYdS1TFMQkR8dFby7AywUiyjIqw1gO1mOpmPF0VKKwJO-2iMbj23-1_RjXDzGbxp_rufViuQ-X10d1RHH94VhX2dm5Q');"></div>
+                  <div class="flex-1 min-w-0">
+                    <h4 class="font-bold text-sm truncate text-white" id="t-mech-name">QuickFix Mobile Care</h4>
+                    <p class="text-slate-400 text-[10px]" id="t-mech-distance">1.2 miles away • <span class="text-primary">ETA 12m</span></p>
+                  </div>
+                  <div class="flex items-center gap-0.5 text-yellow-400 shrink-0 bg-yellow-400/10 px-2 py-0.5 rounded-full font-bold text-[10px]">
+                    <span class="material-symbols-outlined text-xs" style="font-variation-settings: 'FILL' 1;">star</span>
+                    <span>4.9</span>
+                  </div>
+                </div>
+                <div class="flex gap-2">
+                  <a id="t-mech-call" href="#" class="flex-1 h-10 rounded-xl bg-success text-white font-bold text-xs flex items-center justify-center gap-1">
+                    <span class="material-symbols-outlined text-sm">call</span>
+                    Call Responder
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Nearby Mechanics List Screen -->
+        <div id="t-screen-mechanics-list" class="phone-screen bg-[#101f22] p-4 overflow-y-auto">
+          <div class="flex justify-between items-center mb-4">
+            <h2 class="text-lg font-bold">Nearby Active Pro Responders</h2>
+            <span class="text-[10px] font-bold text-primary uppercase tracking-widest bg-primary/10 border border-primary/20 px-2.5 py-0.5 rounded-full">10km Limit</span>
+          </div>
+          
+          <div class="space-y-3" id="t-mechanics-list-container">
+            <!-- Dynamic entries loaded here -->
+            <div class="text-center py-8 text-xs text-slate-500">No active mechanics found online within radius.</div>
+          </div>
+        </div>
+
+        <!-- Traveler Profile Screen -->
+        <div id="t-screen-profile" class="phone-screen bg-[#101f22] overflow-y-auto">
+          <!-- Profile Header -->
+          <div class="flex flex-col items-center p-6 bg-slate-900/40 border-b border-white/5">
+            <div class="w-24 h-24 rounded-full border-4 border-primary/20 p-0.5 relative mb-4">
+              <div class="w-full h-full rounded-full bg-cover bg-center" style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuB0HtmU8F9MEpetccp9tsGm9_xq-uHgp7nGooXr8EgJ_20EcsD-N7hCShHK9wOYwaknKIXdkJZQy_sIVlWphimS1RleWTWJkg3MLRsjs8O7dF6K23t1B0YMvuHoCY_GFERu1-sZpQYRw4NJOeSzC1GzeM5ht3fnQH9XYrL8dUx2682-50DzjFHJB9ToalVzbC7GNfSktZQwQs1j_GEoncs2bks51i-9Hw_5DFeAy9ycJrJRwcEPYwy4gIPXuL5qYonnLJzn_gVBaJSR');"></div>
+              <div class="absolute bottom-0 right-0 w-5 h-5 bg-green-500 border-2 border-slate-900 rounded-full"></div>
+            </div>
+            <h2 id="t-profile-name" class="text-xl font-bold">John Traveler</h2>
+            <p id="t-profile-phone" class="text-primary text-xs font-semibold mt-0.5">+1 (555) 010-01</p>
+            <span class="mt-3 inline-flex items-center gap-1 px-3 py-0.5 bg-primary/10 border border-primary/20 text-primary rounded-full text-[10px] font-bold uppercase tracking-wider">
+              <span class="material-symbols-outlined text-[12px] font-bold">verified</span>
+              Traveler Profile
+            </span>
+          </div>
+
+          <!-- Profile Options -->
+          <div class="p-4 space-y-4">
+            <div class="bg-slate-900/60 border border-white/5 rounded-2xl overflow-hidden shadow-md">
+              <button class="w-full flex items-center justify-between p-4 border-b border-white/5 hover:bg-white/5 transition-colors">
+                <div class="flex items-center gap-3">
+                  <span class="material-symbols-outlined text-red-400">contact_emergency</span>
+                  <span class="text-xs font-semibold">Emergency Contacts</span>
+                </div>
+                <span class="material-symbols-outlined text-slate-500 text-sm">chevron_right</span>
+              </button>
+              <button class="w-full flex items-center justify-between p-4 hover:bg-white/5 transition-colors">
+                <div class="flex items-center gap-3">
+                  <span class="material-symbols-outlined text-primary">directions_car</span>
+                  <span class="text-xs font-semibold">Registered Vehicles</span>
+                </div>
+                <span class="material-symbols-outlined text-slate-500 text-sm">chevron_right</span>
+              </button>
+            </div>
+
+            <div class="bg-slate-900/60 border border-white/5 rounded-2xl overflow-hidden shadow-md">
+              <button class="w-full flex items-center justify-between p-4 border-b border-white/5 hover:bg-white/5 transition-colors">
+                <div class="flex items-center gap-3">
+                  <span class="material-symbols-outlined text-orange-400">history</span>
+                  <span class="text-xs font-semibold">Service History</span>
+                </div>
+                <span class="material-symbols-outlined text-slate-500 text-sm">chevron_right</span>
+              </button>
+              <button class="w-full flex items-center justify-between p-4 hover:bg-white/5 transition-colors">
+                <div class="flex items-center gap-3">
+                  <span class="material-symbols-outlined text-blue-400">payments</span>
+                  <span class="text-xs font-semibold">Payment Methods</span>
+                </div>
+                <span class="material-symbols-outlined text-slate-500 text-sm">chevron_right</span>
+              </button>
+            </div>
+
+            <button id="t-btn-signout" class="w-full py-3.5 bg-red-500/10 border border-red-500/20 text-red-400 font-bold text-xs rounded-2xl hover:bg-red-500/20 active:scale-[0.98] transition-all flex items-center justify-center gap-2">
+              <span class="material-symbols-outlined text-sm">logout</span>
+              Sign Out
+            </button>
+          </div>
+        </div>
+
+        <!-- Traveler Settings Screen -->
+        <div id="t-screen-settings" class="phone-screen bg-[#101f22] p-4 overflow-y-auto">
+          <div class="mb-6">
+            <h3 class="text-primary text-xs font-bold leading-tight tracking-wider uppercase mb-3">Preferences</h3>
+            <div class="bg-slate-900/60 border border-white/5 rounded-2xl overflow-hidden">
+              <div class="flex items-center justify-between p-4 border-b border-white/5">
+                <div class="flex items-center gap-3">
+                  <span class="material-symbols-outlined text-primary text-lg">location_on</span>
+                  <div>
+                    <h4 class="text-xs font-semibold">GPS Permissions</h4>
+                    <p class="text-[10px] text-slate-500">Locates mechanics in radius</p>
+                  </div>
+                </div>
+                <label class="relative inline-flex items-center cursor-pointer">
+                  <input type="checkbox" checked class="sr-only peer">
+                  <div class="w-9 h-5 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary"></div>
+                </label>
+              </div>
+              <div class="flex items-center justify-between p-4">
+                <div class="flex items-center gap-3">
+                  <span class="material-symbols-outlined text-primary text-lg">notifications</span>
+                  <div>
+                    <h4 class="text-xs font-semibold">Push Notifications</h4>
+                    <p class="text-[10px] text-slate-500">Alerts on mechanic arrival</p>
+                  </div>
+                </div>
+                <label class="relative inline-flex items-center cursor-pointer">
+                  <input type="checkbox" checked class="sr-only peer">
+                  <div class="w-9 h-5 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary"></div>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <h3 class="text-primary text-xs font-bold leading-tight tracking-wider uppercase mb-3">Legal & Support</h3>
+            <div class="bg-slate-900/60 border border-white/5 rounded-2xl overflow-hidden">
+              <a href="#" class="flex items-center justify-between p-4 border-b border-white/5 hover:bg-white/5 transition-colors">
+                <span class="text-xs font-semibold">Help & Support</span>
+                <span class="material-symbols-outlined text-slate-500 text-sm">chevron_right</span>
+              </a>
+              <a href="#" class="flex items-center justify-between p-4 border-b border-white/5 hover:bg-white/5 transition-colors">
+                <span class="text-xs font-semibold">Privacy Policy</span>
+                <span class="material-symbols-outlined text-slate-500 text-sm">chevron_right</span>
+              </a>
+              <a href="#" class="flex items-center justify-between p-4 hover:bg-white/5 transition-colors">
+                <span class="text-xs font-semibold">About Application</span>
+                <span class="material-symbols-outlined text-slate-500 text-sm">chevron_right</span>
+              </a>
+            </div>
+          </div>
+          
+          <div class="mt-8 flex flex-col items-center justify-center text-center opacity-60">
+            <span class="material-symbols-outlined text-3xl text-primary mb-2">build</span>
+            <h5 class="text-xs font-bold">Roadside Mechanic Finder</h5>
+            <p class="text-[10px] text-slate-500 mt-0.5">Version 2.5.0 (Build 503)</p>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Bottom Tab Bar (Traveler Navigation) -->
+      <nav id="traveler-nav-bar" class="hidden shrink-0 border-t border-white/5 bg-[#101f22]/90 backdrop-blur-md px-4 py-2 pb-6 flex justify-around items-center z-50">
+        <button class="t-nav-btn flex flex-col items-center gap-0.5 text-primary" data-screen="map">
+          <span class="material-symbols-outlined text-xl">map</span>
+          <span class="text-[9px] font-bold uppercase tracking-wider">Map</span>
+        </button>
+        <button class="t-nav-btn flex flex-col items-center gap-0.5 text-slate-500" data-screen="mechanics-list">
+          <span class="material-symbols-outlined text-xl">explore</span>
+          <span class="text-[9px] font-bold uppercase tracking-wider">Explore</span>
+        </button>
+        <button class="t-nav-btn flex flex-col items-center gap-0.5 text-slate-500" data-screen="profile">
+          <span class="material-symbols-outlined text-xl">person</span>
+          <span class="text-[9px] font-bold uppercase tracking-wider">Profile</span>
+        </button>
+        <button class="t-nav-btn flex flex-col items-center gap-0.5 text-slate-500" data-screen="settings">
+          <span class="material-symbols-outlined text-xl">settings</span>
+          <span class="text-[9px] font-bold uppercase tracking-wider">Settings</span>
+        </button>
+      </nav>
+    </div>
+  </template>
+
+
+  <!-- 2. MECHANIC APP DOM STRUCTURE -->
+  <template id="mechanic-app-template">
+    <div class="flex flex-col h-full w-full bg-background-dark text-white select-none">
+      
+      <!-- Real-time Assigned Job Overlay Modal -->
+      <div id="m-dispatch-overlay" class="absolute inset-0 bg-[#0f1d20]/95 flex flex-col justify-center items-center p-8 z-[2000] translate-y-full transition-transform duration-500 ease-out">
+        <div class="bg-warning/20 p-5 rounded-full mb-6 text-warning animate-bounce">
+          <span class="material-symbols-outlined text-5xl font-bold">sos</span>
+        </div>
+        <h2 class="text-2xl font-extrabold tracking-tight text-white mb-2 text-center">EMERGENCY DISPATCH!</h2>
+        <p class="text-slate-400 text-sm text-center mb-8 max-w-[250px]">
+          A stranded driver requires immediate roadside assistance.
+          <br/><span class="text-white font-bold">Specialty Required:</span> <span id="m-overlay-specialty" class="text-warning font-bold uppercase">CAR</span>
+        </p>
+        
+        <div class="flex flex-col gap-3 w-full max-w-[280px]">
+          <button id="m-btn-accept" class="w-full h-14 bg-success hover:opacity-95 text-white font-extrabold rounded-xl shadow-lg shadow-success/20 transition-all flex items-center justify-center gap-2">
+            <span class="material-symbols-outlined">check_circle</span>
+            Accept Rescue
+          </button>
+          <button id="m-btn-decline" class="w-full h-12 bg-white/5 hover:bg-white/10 text-slate-400 font-bold rounded-xl transition-all">
+            Decline
+          </button>
+        </div>
+      </div>
+
+      <!-- iOS Mock Status Bar -->
+      <div class="h-11 shrink-0 w-full flex justify-between items-center px-6 pt-3 z-50 bg-transparent text-slate-200">
+        <span class="font-semibold text-xs tracking-tight">9:41</span>
+        <div class="flex items-center gap-1.5 text-xs">
+          <span class="material-symbols-outlined text-sm">signal_cellular_4_bar</span>
+          <span class="material-symbols-outlined text-sm">wifi</span>
+          <span class="material-symbols-outlined text-sm">battery_full</span>
+        </div>
+      </div>
+
+      <!-- Content View Area -->
+      <div class="flex-1 relative overflow-hidden" id="mechanic-screens-container">
+        
+        <!-- Splash Screen -->
+        <div id="m-screen-splash" class="phone-screen active bg-[#101f22] items-center justify-center p-6 text-center">
+          <div class="bg-warning/10 p-6 rounded-3xl mb-6">
+            <span class="material-symbols-outlined text-warning text-6xl" style="font-variation-settings: 'FILL' 1;">build</span>
+          </div>
+          <h1 class="text-2xl font-extrabold tracking-tight mb-2">Roadside Mechanic Finder</h1>
+          <p class="text-slate-400 text-sm">Pro Responder Workspace</p>
+          <div class="mt-8">
+            <div class="w-8 h-8 border-2 border-warning border-t-transparent rounded-full animate-spin mx-auto"></div>
+          </div>
+        </div>
+
+        <!-- Login Screen -->
+        <div id="m-screen-login" class="phone-screen items-stretch p-6">
+          <div class="flex-1 flex flex-col justify-between pt-6">
+            <div>
+              <div class="flex items-center gap-2 mb-4">
+                <span class="material-symbols-outlined text-warning text-3xl font-bold">build</span>
+                <span class="text-sm font-bold tracking-wide uppercase text-slate-400">Responder App</span>
+              </div>
+              <h1 class="text-3xl font-extrabold leading-tight tracking-tight text-white mb-3">Earn on the Go</h1>
+              <p class="text-slate-400 text-sm mb-6">Log in to your responder console, toggle online, and receive emergency dispatches.</p>
+              
+              <!-- Form Box -->
+              <div class="bg-slate-900/60 border border-white/5 rounded-2xl p-5 shadow-xl flex flex-col gap-3">
+                <div class="flex flex-col gap-1">
+                  <label class="text-xs font-semibold text-slate-300">Name / Shop Name</label>
+                  <input id="m-login-name" class="w-full rounded-xl border-slate-700 bg-slate-800/80 h-11 px-4 text-sm text-white" placeholder="e.g. Fast Fix Service" type="text" value="Fast Fix Car Service"/>
+                </div>
+                <div class="flex flex-col gap-1">
+                  <label class="text-xs font-semibold text-slate-300">Mobile Number</label>
+                  <input id="m-login-phone" class="w-full rounded-xl border-slate-700 bg-slate-800/80 h-11 px-4 text-sm text-white" placeholder="55502001" type="tel" value="55502001"/>
+                </div>
+                <div class="flex flex-col gap-1">
+                  <label class="text-xs font-semibold text-slate-300">Vehicle Specialty</label>
+                  <select id="m-login-specialty" class="w-full rounded-xl border-slate-700 bg-slate-800/80 h-11 px-4 text-sm text-white">
+                    <option value="car">Car Specialist</option>
+                    <option value="bike">Bike Specialist</option>
+                    <option value="truck">Truck Specialist</option>
+                  </select>
+                </div>
+                <button id="m-btn-send-otp" class="w-full h-11 bg-warning hover:opacity-95 text-background-dark font-bold text-sm rounded-xl mt-2 flex items-center justify-center gap-1.5">
+                  Send OTP
+                  <span class="material-symbols-outlined text-base">send</span>
+                </button>
+              </div>
+            </div>
+            
+            <div class="pb-6">
+              <button id="m-btn-demo-login" class="w-full h-12 bg-white/5 border border-white/10 hover:bg-white/10 text-white font-medium text-xs rounded-xl active:scale-[0.98] transition-all flex items-center justify-center gap-2">
+                <span class="material-symbols-outlined text-sm">bolt</span>
+                Quick Demo Login (Bypass Auth)
+              </button>
+              <button id="m-btn-switch-to-traveler" class="lg:hidden w-full text-center text-xs font-semibold text-primary hover:underline mt-4 mb-6">
+                Switch to Traveler Console
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- OTP Verification Screen -->
+        <div id="m-screen-otp" class="phone-screen items-stretch p-6">
+          <div class="flex-1 flex flex-col justify-between pt-6">
+            <div>
+              <button id="m-btn-otp-back" class="mb-6 flex size-10 items-center justify-center rounded-full bg-white/5 border border-white/10 text-white">
+                <span class="material-symbols-outlined text-sm">arrow_back_ios_new</span>
+              </button>
+              <h1 class="text-3xl font-extrabold leading-tight tracking-tight text-white mb-2">Enter OTP</h1>
+              <p class="text-slate-400 text-sm mb-8">Verification code sent to your mobile device.</p>
+              
+              <div class="bg-slate-900/60 border border-white/5 rounded-2xl p-6 shadow-xl flex flex-col items-center">
+                <div class="flex justify-between gap-3 max-w-[240px] mb-4">
+                  <input class="m-otp-input w-12 h-12 text-center text-lg font-bold rounded-xl border border-slate-700 bg-slate-800 text-white" maxlength="1" type="number" autofocus/>
+                  <input class="m-otp-input w-12 h-12 text-center text-lg font-bold rounded-xl border border-slate-700 bg-slate-800 text-white" maxlength="1" type="number"/>
+                  <input class="m-otp-input w-12 h-12 text-center text-lg font-bold rounded-xl border border-slate-700 bg-slate-800 text-white" maxlength="1" type="number"/>
+                  <input class="m-otp-input w-12 h-12 text-center text-lg font-bold rounded-xl border border-slate-700 bg-slate-800 text-white" maxlength="1" type="number"/>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Mechanic Map / Dispatch Screen -->
+        <div id="m-screen-map" class="phone-screen">
+          <!-- Status toggler bar -->
+          <div class="bg-background-dark/95 border-b border-white/5 p-4 flex justify-between items-center z-50 shrink-0">
+            <div>
+              <h3 class="text-sm font-bold text-white">Online Status</h3>
+              <p class="text-[10px] text-slate-400">Toggle to receive emergency pings</p>
+            </div>
+            <label class="relative inline-flex items-center cursor-pointer">
+              <input id="m-online-switch" type="checkbox" class="sr-only peer">
+              <div class="w-10 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-success"></div>
+            </label>
+          </div>
+
+          <!-- Leaflet Map View -->
+          <div class="flex-1 relative min-h-[300px] z-0">
+            <div id="mechanic-leaflet-map" class="w-full h-full"></div>
+            <div class="absolute bottom-3 left-1/2 -translate-x-1/2 bg-black/75 px-3 py-1.5 rounded-full text-[10px] text-slate-400 font-bold border border-white/5 pointer-events-none z-[1000] uppercase tracking-wider whitespace-nowrap shadow-md">
+              Drag marker to simulate driving
+            </div>
+          </div>
+
+          <!-- Complete Rescue Trigger -->
+          <div id="m-complete-panel" class="hidden absolute bottom-24 inset-x-4 z-50 bg-[#102216]/95 border border-success/30 p-4 rounded-2xl shadow-2xl flex flex-col gap-3">
+            <div class="flex justify-between items-center text-xs">
+              <span class="text-success font-bold uppercase tracking-wider flex items-center gap-1">
+                <span class="w-2 h-2 rounded-full bg-success animate-ping"></span> Active Rescue En Route
+              </span>
+            </div>
+            <button id="m-btn-complete" class="w-full h-12 bg-success text-white font-extrabold text-sm rounded-xl shadow-lg shadow-success/10 active:scale-[0.98] transition-all flex items-center justify-center gap-2">
+              <span class="material-symbols-outlined">task_alt</span>
+              ✅ MARK RESCUE COMPLETED
+            </button>
+          </div>
+
+          <!-- Details Panel -->
+          <div class="bg-background-dark/95 border-t border-white/5 p-4 shrink-0 z-50 flex flex-col gap-2 text-xs">
+            <div class="flex justify-between items-center">
+              <span class="text-slate-400 font-semibold">My Coordinates:</span>
+              <span class="font-mono font-bold" id="m-coords-text">29.96100, 77.54800</span>
+            </div>
+            <div class="flex justify-between items-center border-t border-white/5 pt-2">
+              <span class="text-slate-400 font-semibold">Current State:</span>
+              <span id="m-status-text" class="font-bold text-red-400">Offline</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Mechanic Profile Screen -->
+        <div id="m-screen-profile" class="phone-screen bg-[#101f22] overflow-y-auto">
+          <div class="flex flex-col items-center p-6 bg-slate-900/40 border-b border-white/5">
+            <div class="w-24 h-24 rounded-full border-4 border-warning/20 p-0.5 relative mb-4">
+              <div class="w-full h-full rounded-full bg-cover bg-center" style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuAl1irbBAkvyZtAlNl1Nz1B9NA8ZunYwtRiRn-2pl-EfNxpksefQh3ZPtNtBdzvwihse1jRTbOc0HbgnVe6zWQy0ze-4txsKFrSj_bMUHJLQExPrCa3dkNvZUMqdypA0tHxkNnqStA_2wuw-kRslGgvhhfEvGuELvdF8Ji9ILuPbXvDyh7QRslwsepUmPes0z0nDQVA6s7tYtPIo0J29EoqF6LmOLpekcon5-zoQROv_AvZQmvXUaLT29QTH2I7GpP1bVkDF8mKkpwE');"></div>
+              <div class="absolute bottom-0 right-0 w-5 h-5 bg-green-500 border-2 border-slate-900 rounded-full"></div>
+            </div>
+            <h2 id="m-profile-name" class="text-xl font-bold">Fast Fix Service</h2>
+            <p id="m-profile-phone" class="text-warning text-xs font-semibold mt-0.5">+1 (555) 020-01</p>
+            <span class="mt-3 inline-flex items-center gap-1 px-3 py-0.5 bg-warning/10 border border-warning/20 text-warning rounded-full text-[10px] font-bold uppercase tracking-wider">
+              <span class="material-symbols-outlined text-[12px] font-bold">handyman</span>
+              Pro Responder
+            </span>
+          </div>
+
+          <div class="p-4 space-y-4">
+            <div class="bg-slate-900/60 border border-white/5 rounded-2xl overflow-hidden shadow-md p-4 space-y-2 text-xs">
+              <div class="flex justify-between">
+                <span class="text-slate-400">Specialty Type:</span>
+                <span id="m-profile-specialty" class="font-bold text-white uppercase">CAR</span>
+              </div>
+              <div class="flex justify-between border-t border-white/5 pt-2">
+                <span class="text-slate-400">Service Rating:</span>
+                <span class="font-bold text-yellow-400 flex items-center gap-0.5">
+                  <span class="material-symbols-outlined text-xs" style="font-variation-settings: 'FILL' 1;">star</span>
+                  4.9 (120 reviews)
+                </span>
+              </div>
+            </div>
+            
+            <button id="m-btn-signout" class="w-full py-3.5 bg-red-500/10 border border-red-500/20 text-red-400 font-bold text-xs rounded-2xl hover:bg-red-500/20 active:scale-[0.98] transition-all flex items-center justify-center gap-2">
+              <span class="material-symbols-outlined text-sm">logout</span>
+              Sign Out
+            </button>
+          </div>
+        </div>
+
+        <!-- Mechanic Settings Screen -->
+        <div id="m-screen-settings" class="phone-screen bg-[#101f22] p-4 overflow-y-auto">
+          <div class="mb-6">
+            <h3 class="text-warning text-xs font-bold uppercase tracking-wider mb-3">Preferences</h3>
+            <div class="bg-slate-900/60 border border-white/5 rounded-2xl overflow-hidden">
+              <div class="flex items-center justify-between p-4">
+                <div class="flex items-center gap-3">
+                  <span class="material-symbols-outlined text-warning text-lg">notifications</span>
+                  <div>
+                    <h4 class="text-xs font-semibold">Active Dispatch Alerts</h4>
+                    <p class="text-[10px] text-slate-500">Vibrate on emergency dispatch</p>
+                  </div>
+                </div>
+                <label class="relative inline-flex items-center cursor-pointer">
+                  <input type="checkbox" checked class="sr-only peer">
+                  <div class="w-9 h-5 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-warning"></div>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Bottom Tab Bar (Mechanic Navigation) -->
+      <nav id="mechanic-nav-bar" class="hidden shrink-0 border-t border-white/5 bg-[#101f22]/90 backdrop-blur-md px-4 py-2 pb-6 flex justify-around items-center z-50">
+        <button class="m-nav-btn flex flex-col items-center gap-0.5 text-warning" data-screen="map">
+          <span class="material-symbols-outlined text-xl">map</span>
+          <span class="text-[9px] font-bold uppercase tracking-wider">Map</span>
+        </button>
+        <button class="m-nav-btn flex flex-col items-center gap-0.5 text-slate-500" data-screen="profile">
+          <span class="material-symbols-outlined text-xl">person</span>
+          <span class="text-[9px] font-bold uppercase tracking-wider">Profile</span>
+        </button>
+        <button class="m-nav-btn flex flex-col items-center gap-0.5 text-slate-500" data-screen="settings">
+          <span class="material-symbols-outlined text-xl">settings</span>
+          <span class="text-[9px] font-bold uppercase tracking-wider">Settings</span>
+        </button>
+      </nav>
+    </div>
+  </template>
+
+
+  <!-- ================= CLIENT SCRIPTS ================= -->
+  <script>
+    // System Configurations
+    const seedTravelerId = '11111111-1111-1111-1111-111111111111';
+    const seedMechanicId = 'a1111111-1111-1111-1111-111111111111';
+
+    // Global Socket shared across both sims (standardized)
+    const socket = io();
+
+    // Logger Helper
+    const logsContainer = document.getElementById('terminal-logs');
+    function logEvent(source, message) {
+      const time = new Date().toLocaleTimeString();
+      const div = document.createElement('div');
+      let sourceColor = 'text-primary';
+      if (source === 'Traveler') sourceColor = 'text-accent';
+      if (source === 'Mechanic') sourceColor = 'text-warning';
+      if (source === 'System') sourceColor = 'text-blue-400';
+      
+      div.innerHTML = `<span class="text-slate-600">[${time}]</span> <span class="${sourceColor} font-bold">[${source}]</span> ${message}`;
+      logsContainer.appendChild(div);
+      logsContainer.scrollTop = logsContainer.scrollHeight;
+    }
+
+    document.getElementById('btn-clear-terminal').onclick = () => {
+      logsContainer.innerHTML = '';
+    };
+
+    // Responsive device switcher detection
+    let isDesktopMode = window.innerWidth >= 1024;
+    window.addEventListener('resize', () => {
+      const isDesktop = window.innerWidth >= 1024;
+      if (isDesktop !== isDesktopMode) {
+        window.location.reload(); // Refresh map sizing and DOM mapping structures
+      }
+    });
+
+    // Unified client state tracking
+    const state = {
+      t: {
+        id: seedTravelerId,
+        name: 'John Traveler',
+        phone: '+155501001',
+        lat: 29.9640,
+        lng: 77.5460,
+        screen: 'splash',
+        map: null,
+        marker: null,
+        mechanicMarker: null,
+        routeLine: null,
+        selectedVehicle: 'car',
+        requestId: null,
+        status: 'idle' // idle, searching, matched, driving, completed
+      },
+      m: {
+        id: seedMechanicId,
+        name: 'Fast Fix Car Service',
+        phone: '+155502001',
+        specialty: 'car',
+        lat: 29.9610,
+        lng: 77.5480,
+        screen: 'splash',
+        map: null,
+        marker: null,
+        travelerMarker: null,
+        routeLine: null,
+        online: false,
+        requestId: null,
+        status: 'offline' // offline, online-waiting, driving, completed
+      },
+      mobileActiveRole: 'traveler' // traveler or mechanic on single screen
+    };
+
+    // Leaflet Draggable Marker Icons
+    const travelerIcon = L.divIcon({
+      className: 'custom-div-icon',
+      html: `<div class="relative flex h-6 w-6"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-accent opacity-75"></span><span class="relative inline-flex rounded-full h-6 w-6 bg-accent border-2 border-white"></span></div>`,
+      iconSize: [24, 24],
+      iconAnchor: [12, 12]
+    });
+
+    const mechanicIcon = L.divIcon({
+      className: 'custom-div-icon',
+      html: `<div class="relative flex h-6 w-6"><span class="relative inline-flex rounded-full h-6 w-6 bg-warning border-2 border-slate-900 flex items-center justify-center"><span class="material-symbols-outlined text-[12px] text-white">build</span></span></div>`,
+      iconSize: [24, 24],
+      iconAnchor: [12, 12]
+    });
+
+    // Initialize DOM
+    document.addEventListener('DOMContentLoaded', () => {
+      if (isDesktopMode) {
+        // Render BOTH traveler and mechanic into side-by-side frames
+        document.getElementById('sim-traveler-frame').appendChild(document.getElementById('traveler-app-template').content.cloneNode(true));
+        document.getElementById('sim-mechanic-frame').appendChild(document.getElementById('mechanic-app-template').content.cloneNode(true));
+        
+        // Start clients
+        initClient('t');
+        initClient('m');
+        
+        // Sockets join for both instantly
+        socket.emit('join-session', { userId: state.t.id, role: 'traveler' });
+        socket.emit('join-session', { userId: state.m.id, role: 'mechanic' });
+        
+        // Ping initial locations
+        socket.emit('update-location', { userId: state.t.id, role: 'traveler', latitude: state.t.lat, longitude: state.t.lng });
+        socket.emit('update-location', { userId: state.m.id, role: 'mechanic', latitude: state.m.lat, longitude: state.m.lng });
+      } else {
+        // Mobile view: Renders traveler layout initially (auth flows begin here)
+        document.getElementById('mobile-phone-frame').appendChild(document.getElementById('traveler-app-template').content.cloneNode(true));
+        initClient('t');
+      }
+    });
+
+    // Master Client Initialization Screen Hooks and API connections
+    function initClient(roleKey) {
+      const container = isDesktopMode ? document.getElementById(`sim-${roleKey === 't' ? 'traveler' : 'mechanic'}-frame`) : document.getElementById('mobile-phone-frame');
+      
+      // Auto bypass splash screens after delay
+      setTimeout(() => {
+        setScreen(roleKey, 'login', container);
+      }, 1500);
+
+      if (roleKey === 't') {
+        setupTravelerHooks(container);
+      } else {
+        setupMechanicHooks(container);
+      }
+    }
+
+    // Dynamic Screen Selector helper
+    function setScreen(roleKey, screenId, container) {
+      const screens = container.querySelectorAll('.phone-screen');
+      screens.forEach(s => s.classList.remove('active'));
+      
+      const targetScreen = container.querySelector(`#${roleKey}-screen-${screenId}`);
+      if (targetScreen) targetScreen.classList.add('active');
+
+      // Show/Hide Navigation Bottom Tab bar
+      const navBar = container.querySelector(`#${roleKey === 't' ? 'traveler' : 'mechanic'}-nav-bar`);
+      if (navBar) {
+        if (['splash', 'login', 'otp', 'role'].includes(screenId)) {
+          navBar.classList.add('hidden');
+        } else {
+          navBar.classList.remove('hidden');
+          // Highlight active tab
+          const tabs = navBar.querySelectorAll('button');
+          tabs.forEach(t => {
+            t.classList.remove('text-primary', 'text-warning');
+            t.classList.add('text-slate-500');
+            if (t.getAttribute('data-screen') === screenId) {
+              t.classList.add(roleKey === 't' ? 'text-primary' : 'text-warning');
+              t.classList.remove('text-slate-500');
+            }
+          });
+        }
+      }
+
+      // Special screen transitions maps sizes triggers
+      if (screenId === 'map') {
+        setTimeout(() => {
+          if (roleKey === 't') initTravelerLeafletMap(container);
+          else initMechanicLeafletMap(container);
+        }, 100);
+      }
+      
+      if (screenId === 'mechanics-list' && roleKey === 't') {
+        renderNearbyMechanicsList(container);
+      }
+    }
+
+    // ================= TRAVELER CLIENT LOGIC =================
+    function setupTravelerHooks(container) {
+      // 1. Send OTP Button -> Auto-register and login instantly
+      container.querySelector('#t-btn-send-otp').onclick = () => {
+        const name = container.querySelector('#t-login-name').value.trim();
+        const phone = container.querySelector('#t-login-phone').value.trim();
+        if (!name || !phone) {
+          alert('Please enter your Name and Mobile Number.');
+          return;
+        }
+        state.t.name = name;
+        state.t.phone = phone;
+        logEvent('Traveler', `Auto-registering and logging in: ${name}`);
+        registerTravelerAPI(container);
+      };
+
+      // 2. Demo quick bypass Login
+      container.querySelector('#t-btn-demo-login').onclick = () => {
+        logEvent('Traveler', 'Demo bypass authentication requested.');
+        loginTravelerSuccess(seedTravelerId, 'John Traveler', '+155501001', container);
+      };
+
+      // 3. OTP Code Verification
+      container.querySelector('#t-btn-otp-back').onclick = () => setScreen('t', 'login', container);
+      
+      const otpInputs = container.querySelectorAll('.t-otp-input');
+      otpInputs.forEach((input, index) => {
+        input.oninput = (e) => {
+          if (input.value && index < 3) {
+            otpInputs[index + 1].focus();
+          }
+          const allFilled = Array.from(otpInputs).every(inp => inp.value);
+          if (allFilled) {
+            // Trigger auto-register/login REST API call
+            registerTravelerAPI(container);
+          }
+        };
+      });
+
+      // Mobile Role Toggler Hook
+      const switchBtn = container.querySelector('#t-btn-switch-to-mechanic');
+      if (switchBtn) {
+        switchBtn.onclick = () => {
+          logEvent('System', 'Switching mobile screen to Mechanic console.');
+          state.mobileActiveRole = 'mechanic';
+          const mobileFrame = document.getElementById('mobile-phone-frame');
+          mobileFrame.innerHTML = '';
+          mobileFrame.appendChild(document.getElementById('mechanic-app-template').content.cloneNode(true));
+          initClient('m');
+        };
+      }
+
+      // 5. Vehicle Cards Selection UI triggers
+      const vehicleBtns = container.querySelectorAll('.t-vehicle-btn');
+      vehicleBtns.forEach(btn => {
+        btn.onclick = () => {
+          if (['idle', 'searching'].includes(state.t.status)) {
+            vehicleBtns.forEach(b => {
+              b.classList.remove('border-primary', 'text-primary', 'bg-primary/5');
+              b.classList.add('border-white/5', 'text-slate-400', 'bg-white/5');
+            });
+            btn.classList.add('border-primary', 'text-primary', 'bg-primary/5');
+            btn.classList.remove('border-white/5', 'text-slate-400', 'bg-white/5');
+            state.t.selectedVehicle = btn.getAttribute('data-type');
+            logEvent('Traveler', `Specialty Profile selected: <strong>${state.t.selectedVehicle.toUpperCase()}</strong>`);
+          }
+        };
+      });
+      // Initial active trigger
+      container.querySelector('.t-vehicle-btn[data-type="car"]').click();
+
+      // Teleport Traveler location to mechanic shop for easy testing
+      container.querySelector('#t-btn-teleport-shop').onclick = () => {
+        // Set coordinates right next to Fast Fix Car Service (29.9612, 77.5478)
+        state.t.lat = 29.9612;
+        state.t.lng = 77.5478;
+        
+        if (state.t.marker) {
+          state.t.marker.setLatLng([state.t.lat, state.t.lng]);
+        }
+        state.t.map.panTo([state.t.lat, state.t.lng]);
+        container.querySelector('#t-coords-text').innerText = `${state.t.lat.toFixed(5)}, ${state.t.lng.toFixed(5)}`;
+        
+        socket.emit('update-location', {
+          userId: state.t.id,
+          role: 'traveler',
+          latitude: state.t.lat,
+          longitude: state.t.lng
+        });
+        
+        logEvent('System', 'Teleported traveler location to Court Road, Saharanpur (near mechanic shop).');
+        alert('Teleported! Your traveler location is now set right next to the active mechanic shop. Click "REQUEST ONE-TAP HELP" to test matching!');
+      };
+
+      // 6. SOS Help dispatch request API trigger
+      const btnRequest = container.querySelector('#t-btn-request');
+      btnRequest.onclick = async () => {
+        container.querySelector('#t-error-banner').classList.add('hidden');
+        logEvent('Traveler', 'Posting dispatch rescue to /api/request-help API...');
+        
+        btnRequest.disabled = true;
+        btnRequest.innerText = 'LOCATING EMERGENCY AID...';
+        state.t.status = 'searching';
+        container.querySelector('#t-status-text').innerText = 'Searching Mechanics...';
+        container.querySelector('#t-status-text').className = 'font-bold text-warning';
+
+        try {
+          const response = await fetch('/api/request-help', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              travelerId: state.t.id,
+              vehicleType: state.t.selectedVehicle,
+              latitude: state.t.lat,
+              longitude: state.t.lng
+            })
+          });
+
+          const data = await response.json();
+
+          if (response.status === 200) {
+            state.t.requestId = data.request.id;
+            logEvent('System', `Created Active Request ID: ${state.t.requestId}`);
+          } else {
+            container.querySelector('#t-error-banner').innerText = data.message || 'No responders found.';
+            container.querySelector('#t-error-banner').classList.remove('hidden');
+            logEvent('System', `Dispatch Match Failure: ${data.message}`);
+            resetTravelerState(container);
+          }
+        } catch (err) {
+          container.querySelector('#t-error-banner').innerText = 'Connection refused by backend API.';
+          container.querySelector('#t-error-banner').classList.remove('hidden');
+          logEvent('System', 'API Request-help connection failure.');
+          resetTravelerState(container);
+        }
+      };
+
+      // Recenter Map Controls
+      container.querySelector('#t-btn-recenter').onclick = () => {
+        if (state.t.map) {
+          state.t.map.panTo([state.t.lat, state.t.lng]);
+        }
+      };
+
+      // 7. Navigation Tab bars
+      const navButtons = container.querySelectorAll('#traveler-nav-bar button');
+      navButtons.forEach(btn => {
+        btn.onclick = () => {
+          const nextScreen = btn.getAttribute('data-screen');
+          setScreen('t', nextScreen, container);
+        };
+      });
+
+      // Sign Out Profile hook
+      container.querySelector('#t-btn-signout').onclick = () => {
+        logEvent('Traveler', 'Logged out traveler session.');
+        state.t.id = null;
+        state.t.status = 'idle';
+        setScreen('t', 'login', container);
+      };
+    }
+
+    async function registerTravelerAPI(container) {
+      logEvent('Traveler', 'Calling /api/register/traveler API...');
+      try {
+        const response = await fetch('/api/register/traveler', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: state.t.name,
+            phone: state.t.phone,
+            latitude: state.t.lat,
+            longitude: state.t.lng
+          })
+        });
+        const data = await response.json();
+        if (data.success) {
+          loginTravelerSuccess(data.traveler.id, data.traveler.name, data.traveler.phone, container);
+        } else {
+          alert('Registration rejected: ' + data.error);
+          setScreen('t', 'login', container);
+        }
+      } catch (e) {
+        alert('Server unreachable during registration. Defaulting to sandbox mode.');
+        loginTravelerSuccess(seedTravelerId, state.t.name, state.t.phone, container);
+      }
+    }
+
+    function loginTravelerSuccess(id, name, phone, container) {
+      state.t.id = id;
+      state.t.name = name;
+      state.t.phone = phone;
+      
+      container.querySelector('#t-profile-name').innerText = name;
+      container.querySelector('#t-profile-phone').innerText = phone;
+      
+      logEvent('System', `Logged in Traveler: <strong>${name}</strong> (ID: ${id.substring(0, 8)}...)`);
+      
+      // websocket connect
+      socket.emit('join-session', { userId: id, role: 'traveler' });
+      socket.emit('update-location', { userId: id, role: 'traveler', latitude: state.t.lat, longitude: state.t.lng });
+
+      setScreen('t', 'map', container);
+    }
+
+    function resetTravelerState(container) {
+      state.t.status = 'idle';
+      state.t.requestId = null;
+      
+      const btn = container.querySelector('#t-btn-request');
+      btn.disabled = false;
+      btn.innerHTML = `<span class="material-symbols-outlined text-xl">sos</span>🚨 REQUEST ONE-TAP HELP`;
+      
+      container.querySelector('#t-status-text').innerText = 'Idle';
+      container.querySelector('#t-status-text').className = 'font-bold text-slate-300';
+      container.querySelector('#t-matched-mechanic-card').classList.add('hidden');
+      container.querySelector('#t-vehicle-selector-panel').classList.remove('opacity-50', 'pointer-events-none');
+
+      if (state.t.mechanicMarker) {
+        state.t.map.removeLayer(state.t.mechanicMarker);
+        state.t.mechanicMarker = null;
+      }
+      if (state.t.routeLine) {
+        state.t.map.removeLayer(state.t.routeLine);
+        state.t.routeLine = null;
+      }
+    }
+
+    function initTravelerLeafletMap(container) {
+      const mapEl = container.querySelector('#traveler-leaflet-map');
+      if (!mapEl) return;
+
+      if (!state.t.map) {
+        // Initialize Map
+        state.t.map = L.map(mapEl, {
+          center: [state.t.lat, state.t.lng],
+          zoom: 14,
+          zoomControl: false,
+          doubleClickZoom: false
+        });
+
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+          attribution: '&copy; CartoDB',
+          maxZoom: 20
+        }).addTo(state.t.map);
+
+        // Self Marker
+        state.t.marker = L.marker([state.t.lat, state.t.lng], {
+          icon: travelerIcon,
+          draggable: true
+        }).addTo(state.t.map);
+
+        // Dragging triggers update
+        state.t.marker.on('dragend', function (e) {
+          const pos = state.t.marker.getLatLng();
+          state.t.lat = pos.lat;
+          state.t.lng = pos.lng;
+          
+          socket.emit('update-location', {
+            userId: state.t.id,
+            role: 'traveler',
+            latitude: state.t.lat,
+            longitude: state.t.lng
+          });
+          
+          container.querySelector('#t-coords-text').innerText = `${state.t.lat.toFixed(5)}, ${state.t.lng.toFixed(5)}`;
+          logEvent('Traveler', `Dragged location: <strong>${state.t.lat.toFixed(5)}, ${state.t.lng.toFixed(5)}</strong>`);
+          updateRouteLine('t');
+        });
+
+        // Double click simulation
+        state.t.map.on('dblclick', function(e) {
+          const pos = e.latlng;
+          state.t.lat = pos.lat;
+          state.t.lng = pos.lng;
+          state.t.marker.setLatLng(pos);
+          
+          socket.emit('update-location', {
+            userId: state.t.id,
+            role: 'traveler',
+            latitude: state.t.lat,
+            longitude: state.t.lng
+          });
+
+          container.querySelector('#t-coords-text').innerText = `${state.t.lat.toFixed(5)}, ${state.t.lng.toFixed(5)}`;
+          logEvent('Traveler', `Double clicked location: <strong>${state.t.lat.toFixed(5)}, ${state.t.lng.toFixed(5)}</strong>`);
+          updateRouteLine('t');
+        });
+      }
+
+      state.t.map.invalidateSize();
+      state.t.map.setView([state.t.lat, state.t.lng]);
+    }
+
+    // Dynamic Explore List renderer
+    function renderNearbyMechanicsList(container) {
+      const listContainer = container.querySelector('#t-mechanics-list-container');
+      listContainer.innerHTML = `
+        <div class="flex items-center justify-center py-12">
+          <div class="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
+        </div>
+      `;
+
+      // Simulates fetching active mechanics
+      setTimeout(() => {
+        listContainer.innerHTML = `
+          <!-- Mock Card 1 -->
+          <div class="bg-slate-900/60 border border-white/5 rounded-2xl p-4 flex flex-col gap-4">
+            <div class="flex items-start justify-between">
+              <div class="flex gap-3">
+                <div class="w-14 h-14 bg-cover bg-center rounded-xl border border-white/10" style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuD-qGCPCWXRebKRNV3EWuYNt83jjdbn-nsQhzlQHb5vc8PE3CV1WJAAaAzLDM8nPU1OTZgLCT9DnBgCErHpbL8hK11qAljVzjg2mMzxXj1_SutVVvzoFuKi7bi97luJNaPRNh3RWQGgKLBJMX8t5mt1FRBfmLOLuJUiZxVETco8AuKmR620aPYdS1TFMQkR8dFby7AywUiyjIqw1gO1mOpmPF0VKKwJO-2iMbj23-1_RjXDzGbxp_rufViuQ-X10d1RHH94VhX2dm5Q');"></div>
+                <div>
+                  <h4 class="font-bold text-sm text-white">Fast Fix Car Service</h4>
+                  <div class="flex items-center gap-1 mt-1 text-[11px] text-slate-400">
+                    <span class="material-symbols-outlined text-yellow-400 text-xs" style="font-variation-settings: 'FILL' 1;">star</span>
+                    <span class="font-bold text-slate-200">4.9</span>
+                    <span>(120 reviews)</span>
+                  </div>
+                  <div class="flex gap-1.5 mt-2">
+                    <span class="px-2 py-0.5 bg-slate-800 text-[9px] font-bold text-slate-300 rounded uppercase">Car specialty</span>
+                  </div>
+                </div>
+              </div>
+              <span class="px-2 py-0.5 bg-green-500/10 border border-green-500/20 text-green-400 text-[9px] font-bold rounded-full uppercase">Online</span>
+            </div>
+            <div class="flex items-center justify-between border-t border-white/5 pt-3">
+              <div class="flex gap-3 text-[11px] text-slate-400">
+                <span class="flex items-center gap-0.5"><span class="material-symbols-outlined text-xs">near_me</span>1.2 km</span>
+                <span class="flex items-center gap-0.5 text-primary"><span class="material-symbols-outlined text-xs">schedule</span>15 mins ETA</span>
+              </div>
+              <div class="flex gap-2">
+                <a href="tel:+155502001" class="px-3 py-1.5 bg-success text-white font-bold text-xs rounded-lg flex items-center justify-center gap-1 active:scale-95 transition-transform">
+                  <span class="material-symbols-outlined text-[14px]">call</span>Call
+                </a>
+                <button class="px-3 py-1.5 bg-primary text-background-dark font-bold text-xs rounded-lg active:scale-95 transition-transform" onclick="alert('Tap the Map tab and click SOS Rescue to dispatch!')">SOS Request</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Mock Card 2 -->
+          <div class="bg-slate-900/60 border border-white/5 rounded-2xl p-4 flex flex-col gap-4">
+            <div class="flex items-start justify-between">
+              <div class="flex gap-3">
+                <div class="w-14 h-14 bg-cover bg-center rounded-xl border border-white/10" style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuAl1irbBAkvyZtAlNl1Nz1B9NA8ZunYwtRiRn-2pl-EfNxpksefQh3ZPtNtBdzvwihse1jRTbOc0HbgnVe6zWQy0ze-4txsKFrSj_bMUHJLQExPrCa3dkNvZUMqdypA0tHxkNnqStA_2wuw-kRslGgvhhfEvGuELvdF8Ji9ILuPbXvDyh7QRslwsepUmPes0z0nDQVA6s7tYtPIo0J29EoqF6LmOLpekcon5-zoQROv_AvZQmvXUaLT29QTH2I7GpP1bVkDF8mKkpwE');"></div>
+                <div>
+                  <h4 class="font-bold text-sm text-white">Cycle Doctor Pro</h4>
+                  <div class="flex items-center gap-1 mt-1 text-[11px] text-slate-400">
+                    <span class="material-symbols-outlined text-yellow-400 text-xs" style="font-variation-settings: 'FILL' 1;">star</span>
+                    <span class="font-bold text-slate-200">4.8</span>
+                    <span>(85 reviews)</span>
+                  </div>
+                  <div class="flex gap-1.5 mt-2">
+                    <span class="px-2 py-0.5 bg-slate-800 text-[9px] font-bold text-slate-300 rounded uppercase">Bike specialty</span>
+                  </div>
+                </div>
+              </div>
+              <span class="px-2 py-0.5 bg-green-500/10 border border-green-500/20 text-green-400 text-[9px] font-bold rounded-full uppercase">Online</span>
+            </div>
+            <div class="flex items-center justify-between border-t border-white/5 pt-3">
+              <div class="flex gap-3 text-[11px] text-slate-400">
+                <span class="flex items-center gap-0.5"><span class="material-symbols-outlined text-xs">near_me</span>2.5 km</span>
+                <span class="flex items-center gap-0.5 text-primary"><span class="material-symbols-outlined text-xs">schedule</span>22 mins ETA</span>
+              </div>
+              <div class="flex gap-2">
+                <a href="tel:+155502003" class="px-3 py-1.5 bg-success text-white font-bold text-xs rounded-lg flex items-center justify-center gap-1 active:scale-95 transition-transform">
+                  <span class="material-symbols-outlined text-[14px]">call</span>Call
+                </a>
+                <button class="px-3 py-1.5 bg-primary text-background-dark font-bold text-xs rounded-lg active:scale-95 transition-transform" onclick="alert('Tap the Map tab and select Bike specialty to dispatch!')">SOS Request</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }, 500);
+    }
+
+
+    // ================= MECHANIC CLIENT LOGIC =================
+    function setupMechanicHooks(container) {
+      // 1. Send OTP Button -> Auto-register and login instantly
+      container.querySelector('#m-btn-send-otp').onclick = () => {
+        const name = container.querySelector('#m-login-name').value.trim();
+        const phone = container.querySelector('#m-login-phone').value.trim();
+        if (!name || !phone) {
+          alert('Please enter your Name and Mobile Number.');
+          return;
+        }
+        state.m.name = name;
+        state.m.phone = phone;
+        state.m.specialty = container.querySelector('#m-login-specialty').value;
+        logEvent('Mechanic', `Auto-registering and logging in responder: ${name}`);
+        registerMechanicAPI(container);
+      };
+
+      // 2. Demo quick bypass Login
+      container.querySelector('#m-btn-demo-login').onclick = () => {
+        logEvent('Mechanic', 'Demo bypass authentication requested.');
+        loginMechanicSuccess(seedMechanicId, 'Fast Fix Car Service', '+155502001', 'car', container);
+      };
+
+      // 3. OTP verification codes inputs
+      container.querySelector('#m-btn-otp-back').onclick = () => setScreen('m', 'login', container);
+      
+      const otpInputs = container.querySelectorAll('.m-otp-input');
+      otpInputs.forEach((input, index) => {
+        input.oninput = () => {
+          if (input.value && index < 3) {
+            otpInputs[index + 1].focus();
+          }
+          const allFilled = Array.from(otpInputs).every(inp => inp.value);
+          if (allFilled) {
+            registerMechanicAPI(container);
+          }
+        };
+      });
+
+      // 4. Online/Offline status switch toggler
+      const onlineSwitch = container.querySelector('#m-online-switch');
+      onlineSwitch.onchange = (e) => {
+        state.m.online = e.target.checked;
+        
+        // emit to server
+        socket.emit('toggle-online', { mechanicId: state.m.id, onlineStatus: state.m.online });
+
+        const statusText = container.querySelector('#m-status-text');
+        if (state.m.online) {
+          statusText.innerText = 'Online - Waiting for Dispatches';
+          statusText.className = 'font-bold text-success';
+          logEvent('Mechanic', 'Status ONLINE. Visible to radial PostGIS dispatches.');
+          
+          // Force locate
+          socket.emit('update-location', {
+            userId: state.m.id,
+            role: 'mechanic',
+            latitude: state.m.lat,
+            longitude: state.m.lng
+          });
+        } else {
+          statusText.innerText = 'Offline';
+          statusText.className = 'font-bold text-red-400';
+          logEvent('Mechanic', 'Status OFFLINE.');
+          closeActiveDispatchModal(container);
+        }
+      };
+
+      // 5. assigned dispatch Overlay button handlers
+      container.querySelector('#m-btn-accept').onclick = () => {
+        logEvent('Mechanic', 'Dispatched alert ACCEPTED. Navigating to traveler...');
+        socket.emit('accept-request', { requestId: state.m.requestId, mechanicId: state.m.id });
+        
+        container.querySelector('#m-dispatch-overlay').classList.add('translate-y-full');
+        container.querySelector('#m-complete-panel').classList.remove('hidden');
+        container.querySelector('#m-status-text').innerText = 'En Route to Rescue 🚚';
+        container.querySelector('#m-status-text').className = 'font-bold text-warning';
+        
+        state.m.status = 'driving';
+      };
+
+      container.querySelector('#m-btn-decline').onclick = () => {
+        logEvent('Mechanic', 'Dispatched rescue DECLINED.');
+        closeActiveDispatchModal(container);
+      };
+
+      // 6. Complete active rescue workflow button
+      container.querySelector('#m-btn-complete').onclick = () => {
+        logEvent('Mechanic', 'Marking job completion. Notifying server pipeline...');
+        socket.emit('complete-request', { requestId: state.m.requestId });
+      };
+
+      // 7. Mechanic Bottom Navigation
+      const navButtons = container.querySelectorAll('#mechanic-nav-bar button');
+      navButtons.forEach(btn => {
+        btn.onclick = () => {
+          const nextScreen = btn.getAttribute('data-screen');
+          setScreen('m', nextScreen, container);
+        };
+      });
+
+      // Sign Out Profile hook
+      container.querySelector('#m-btn-signout').onclick = () => {
+        logEvent('Mechanic', 'Logged out responder session.');
+        state.m.id = null;
+        state.m.online = false;
+        container.querySelector('#m-online-switch').checked = false;
+        container.querySelector('#m-status-text').innerText = 'Offline';
+        container.querySelector('#m-status-text').className = 'font-bold text-red-400';
+        setScreen('m', 'login', container);
+      };
+
+      // Mobile Role Toggler Hook
+      const switchBtn = container.querySelector('#m-btn-switch-to-traveler');
+      if (switchBtn) {
+        switchBtn.onclick = () => {
+          logEvent('System', 'Switching mobile screen to Traveler console.');
+          state.mobileActiveRole = 'traveler';
+          const mobileFrame = document.getElementById('mobile-phone-frame');
+          mobileFrame.innerHTML = '';
+          mobileFrame.appendChild(document.getElementById('traveler-app-template').content.cloneNode(true));
+          initClient('t');
+        };
+      }
+    }
+
+    async function registerMechanicAPI(container) {
+      logEvent('Mechanic', 'Calling /api/register/mechanic API...');
+      try {
+        const response = await fetch('/api/register/mechanic', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: state.m.name,
+            phone: state.m.phone,
+            vehicleTypeSpecialty: state.m.specialty,
+            latitude: state.m.lat,
+            longitude: state.m.lng
+          })
+        });
+        const data = await response.json();
+        if (data.success) {
+          loginMechanicSuccess(data.mechanic.id, data.mechanic.name, data.mechanic.phone, data.mechanic.vehicle_type_specialty, container);
+        } else {
+          alert('Registration rejected: ' + data.error);
+          setScreen('m', 'login', container);
+        }
+      } catch (e) {
+        alert('Server unreachable. Initializing sandbox session.');
+        loginMechanicSuccess(seedMechanicId, state.m.name, state.m.phone, state.m.specialty, container);
+      }
+    }
+
+    function loginMechanicSuccess(id, name, phone, specialty, container) {
+      state.m.id = id;
+      state.m.name = name;
+      state.m.phone = phone;
+      state.m.specialty = specialty;
+
+      container.querySelector('#m-profile-name').innerText = name;
+      container.querySelector('#m-profile-phone').innerText = phone;
+      container.querySelector('#m-profile-specialty').innerText = specialty;
+
+      logEvent('System', `Logged in Mechanic: <strong>${name}</strong> (${specialty.toUpperCase()})`);
+
+      socket.emit('join-session', { userId: id, role: 'mechanic' });
+      setScreen('m', 'map', container);
+    }
+
+    function closeActiveDispatchModal(container) {
+      container.querySelector('#m-dispatch-overlay').classList.add('translate-y-full');
+      state.m.requestId = null;
+      state.m.status = 'online-waiting';
+      container.querySelector('#m-complete-panel').classList.add('hidden');
+      if (state.m.travelerMarker) {
+        state.m.map.removeLayer(state.m.travelerMarker);
+        state.m.travelerMarker = null;
+      }
+      if (state.m.routeLine) {
+        state.m.map.removeLayer(state.m.routeLine);
+        state.m.routeLine = null;
+      }
+    }
+
+    function initMechanicLeafletMap(container) {
+      const mapEl = container.querySelector('#mechanic-leaflet-map');
+      if (!mapEl) return;
+
+      if (!state.m.map) {
+        state.m.map = L.map(mapEl, {
+          center: [state.m.lat, state.m.lng],
+          zoom: 14,
+          zoomControl: false,
+          doubleClickZoom: false
+        });
+
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+          attribution: '&copy; CartoDB',
+          maxZoom: 20
+        }).addTo(state.m.map);
+
+        // Self Marker
+        state.m.marker = L.marker([state.m.lat, state.m.lng], {
+          icon: mechanicIcon,
+          draggable: true
+        }).addTo(state.m.map);
+
+        // Dragging updates
+        state.m.marker.on('dragend', function (e) {
+          const pos = state.m.marker.getLatLng();
+          state.m.lat = pos.lat;
+          state.m.lng = pos.lng;
+          
+          socket.emit('update-location', {
+            userId: state.m.id,
+            role: 'mechanic',
+            latitude: state.m.lat,
+            longitude: state.m.lng
+          });
+          
+          container.querySelector('#m-coords-text').innerText = `${state.m.lat.toFixed(5)}, ${state.m.lng.toFixed(5)}`;
+          logEvent('Mechanic', `Simulated driving coordinates: <strong>${state.m.lat.toFixed(5)}, ${state.m.lng.toFixed(5)}</strong>`);
+          updateRouteLine('m');
+        });
+
+        // Double click simulator
+        state.m.map.on('dblclick', function(e) {
+          const pos = e.latlng;
+          state.m.lat = pos.lat;
+          state.m.lng = pos.lng;
+          state.m.marker.setLatLng(pos);
+          
+          socket.emit('update-location', {
+            userId: state.m.id,
+            role: 'mechanic',
+            latitude: state.m.lat,
+            longitude: state.m.lng
+          });
+
+          container.querySelector('#m-coords-text').innerText = `${state.m.lat.toFixed(5)}, ${state.m.lng.toFixed(5)}`;
+          logEvent('Mechanic', `Relocated coordinates: <strong>${state.m.lat.toFixed(5)}, ${state.m.lng.toFixed(5)}</strong>`);
+          updateRouteLine('m');
+        });
+      }
+
+      state.m.map.invalidateSize();
+      state.m.map.setView([state.m.lat, state.m.lng]);
+    }
+
+    // ================= REAL-TIME SOCKET PIPELINE EVENT SUITE =================
+
+    // 1. Matched Event
+    socket.on('mechanic-matched', (data) => {
+      logEvent('Traveler', `Matched with Pro Responder: <strong>${data.mechanic.name}</strong> (${data.mechanic.distanceKm.toFixed(2)}km away)`);
+      
+      state.t.requestId = data.requestId;
+      state.t.status = 'matched';
+      
+      const tContainer = isDesktopMode ? document.getElementById('sim-traveler-frame') : document.getElementById('mobile-phone-frame');
+      
+      tContainer.querySelector('#t-status-text').innerText = 'Mechanic Found! Dispatched.';
+      tContainer.querySelector('#t-status-text').className = 'font-bold text-success';
+      
+      tContainer.querySelector('#t-mech-name').innerText = data.mechanic.name;
+      tContainer.querySelector('#t-mech-distance').innerHTML = `${data.mechanic.distanceKm.toFixed(1)} km away • <span class="text-primary">ETA 10m</span>`;
+      tContainer.querySelector('#t-mech-call').href = `tel:${data.mechanic.phone}`;
+      tContainer.querySelector('#t-matched-mechanic-card').classList.remove('hidden');
+      tContainer.querySelector('#t-vehicle-selector-panel').classList.add('opacity-50', 'pointer-events-none');
+      
+      // Update mechanic pin position locally
+      const mechLatLng = [data.mechanic.latitude, data.mechanic.longitude];
+      if (state.t.map) {
+        if (state.t.mechanicMarker) {
+          state.t.mechanicMarker.setLatLng(mechLatLng);
+        } else {
+          state.t.mechanicMarker = L.marker(mechLatLng, { icon: mechanicIcon }).addTo(state.t.map);
+        }
+        updateRouteLine('t');
+      }
+    });
+
+    // 2. Incoming Dispatch Alert Overlay on Mechanic client
+    socket.on('new-service-dispatch', (data) => {
+      logEvent('Mechanic', `🚨 DISPATCH ALERT: Stranded user matched. Specialty: <strong>${data.vehicleType.toUpperCase()}</strong>`);
+      
+      state.m.requestId = data.requestId;
+      state.m.status = 'pending';
+      
+      const mContainer = isDesktopMode ? document.getElementById('sim-mechanic-frame') : document.getElementById('mobile-phone-frame');
+      mContainer.querySelector('#m-overlay-specialty').innerText = data.vehicleType;
+      mContainer.querySelector('#m-dispatch-overlay').classList.remove('translate-y-full');
+
+      // Update traveler pin locally
+      const travLatLng = [data.pickupLocation.latitude, data.pickupLocation.longitude];
+      if (state.m.map) {
+        if (state.m.travelerMarker) {
+          state.m.travelerMarker.setLatLng(travLatLng);
+        } else {
+          state.m.travelerMarker = L.marker(travLatLng, { icon: travelerIcon }).addTo(state.m.map);
+        }
+        updateRouteLine('m');
+      }
+    });
+
+    // 3. Mechanic Location Update Stream
+    socket.on('mechanic-location-update', (data) => {
+      if (data.requestId === state.t.requestId) {
+        const mechLatLng = [data.latitude, data.longitude];
+        if (state.t.map && state.t.mechanicMarker) {
+          state.t.mechanicMarker.setLatLng(mechLatLng);
+          updateRouteLine('t');
+        }
+      }
+    });
+
+    // 4. Request Accepted Notification
+    socket.on('request-accepted', (data) => {
+      if (data.requestId === state.t.requestId) {
+        state.t.status = 'driving';
+        logEvent('Traveler', 'Responder accepted service dispatch! En route.');
+        
+        const tContainer = isDesktopMode ? document.getElementById('sim-traveler-frame') : document.getElementById('mobile-phone-frame');
+        tContainer.querySelector('#t-status-text').innerText = 'Mechanic En Route 🚚';
+        tContainer.querySelector('#t-status-text').className = 'font-bold text-success';
+      }
+    });
+
+    // 5. Job Completed Notification
+    socket.on('request-completed', (data) => {
+      if (data.requestId === state.t.requestId || data.requestId === state.m.requestId) {
+        logEvent('System', `Job ${data.requestId.substring(0,8)}... marked COMPLETED successfully.`);
+        
+        if (isDesktopMode) {
+          const tContainer = document.getElementById('sim-traveler-frame');
+          const mContainer = document.getElementById('sim-mechanic-frame');
+          resetTravelerState(tContainer);
+          closeActiveDispatchModal(mContainer);
+        } else {
+          const container = document.getElementById('mobile-phone-frame');
+          if (state.mobileActiveRole === 'traveler') {
+            resetTravelerState(container);
+          } else {
+            closeActiveDispatchModal(container);
+          }
+        }
+      }
+    });
+
+    // Dynamic Leaflet Dotted Route Line drawer
+    function updateRouteLine(roleKey) {
+      if (roleKey === 't' && state.t.map && state.t.mechanicMarker) {
+        const p1 = state.t.marker.getLatLng();
+        const p2 = state.t.mechanicMarker.getLatLng();
+        if (state.t.routeLine) {
+          state.t.routeLine.setLatLngs([p1, p2]);
+        } else {
+          state.t.routeLine = L.polyline([p1, p2], { color: '#6c63ff', dashArray: '5, 10', weight: 3 }).addTo(state.t.map);
+        }
+      }
+      if (roleKey === 'm' && state.m.map && state.m.travelerMarker) {
+        const p1 = state.m.marker.getLatLng();
+        const p2 = state.m.travelerMarker.getLatLng();
+        if (state.m.routeLine) {
+          state.m.routeLine.setLatLngs([p1, p2]);
+        } else {
+          state.m.routeLine = L.polyline([p1, p2], { color: '#6c63ff', dashArray: '5, 10', weight: 3 }).addTo(state.m.map);
+        }
+      }
+    }
+  </script>
+</body>
+</html>
