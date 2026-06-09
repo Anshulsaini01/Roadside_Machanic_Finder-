@@ -1,4 +1,4 @@
-# Antigravity Emergency Roadside Mechanic Finder MVP
+# Emergency Roadside Mechanic Finder MVP
 
 An on-demand, location-based mobile application MVP connecting stranded travelers with nearby, active, specialized mechanics within a 10km radius. 
 
@@ -20,7 +20,7 @@ The codebase was initialized using a parallel multi-agent workflow split across 
 ## 📂 Repository Layout
 
 ```text
-anti gravity/
+gravity/
 ├── db/
 │   ├── schema.sql           # PostGIS database table definitions and spatial indexes
 │   └── seed.sql             # Mock data seeding San Francisco area coordinates
